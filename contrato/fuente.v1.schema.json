@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fuente.v1",
+  "title": "Fuente de ingesta v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "fuente_id", "descripcion", "responsable", "activo", "origen", "trigger", "objetos"],
+  "properties": {
+    "version": {"const": 1},
+    "fuente_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,40}$"},
+    "descripcion": {"type": "string", "minLength": 5, "maxLength": 300},
+    "responsable": {"type": "string", "minLength": 2, "maxLength": 80},
+    "activo": {"type": "boolean"},
+    "origen": {
+      "type": "object", "additionalProperties": false, "required": ["conector", "carpeta"],
+      "properties": {
+        "conector": {"const": "gdrive"},
+        "carpeta": {"type": "string", "pattern": "^[a-z0-9_]{3,60}$", "description": "Subcarpeta dentro de la carpeta raíz de entrada"}
+      }
+    },
+    "trigger": {"type": "string", "pattern": "^tr_[a-z0-9_]{3,40}$", "description": "Nombre de un trigger existente"},
+    "gpg": {
+      "type": "object", "additionalProperties": false, "required": ["secreto_llave", "secreto_passphrase"],
+      "description": "Si existe, el archivo llega cifrado. Solo nombres de secretos, nunca valores",
+      "properties": {
+        "secreto_llave": {"type": "string", "pattern": "^gpg-[a-z0-9-]{3,40}$"},
+        "secreto_passphrase": {"type": "string", "pattern": "^gpg-[a-z0-9-]{3,40}$"}
+      }
+    },
+    "objetos": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"$ref": "#/$defs/objeto"}}
+  },
+  "$defs": {
+    "objeto": {
+      "type": "object", "additionalProperties": false,
+      "required": ["patron_archivo", "formato", "lectura", "carga", "tabla_bronce", "llave", "dac", "columnas", "calidad"],
+      "properties": {
+        "patron_archivo": {"type": "string", "minLength": 3, "description": "Regex sobre el nombre del archivo"},
+        "formato": {"enum": ["csv", "xlsx"]},
+        "lectura": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "sep": {"type": "string", "minLength": 1, "maxLength": 1},
+            "header": {"type": "boolean"},
+            "encoding": {"enum": ["utf-8", "latin-1"]},
+            "hoja": {"type": "string", "minLength": 1}
+          }
+        },
+        "fecha": {
+          "type": "object", "additionalProperties": false, "required": ["grupo_regex", "formato", "columna"],
+          "description": "Fecha de corte tomada del nombre del archivo",
+          "properties": {
+            "grupo_regex": {"type": "integer", "minimum": 1},
+            "formato": {"type": "string", "pattern": "%"},
+            "columna": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,60}$"}
+          }
+        },
+        "carga": {"enum": ["full", "incremental"]},
+        "tabla_bronce": {"type": "string", "pattern": "^br_[a-z0-9_]{3,60}$"},
+        "llave": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}},
+        "dac": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "columnas": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["nombre", "tipo"],
+            "properties": {
+              "nombre": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,60}$"},
+              "tipo": {"enum": ["string", "int", "decimal", "date", "timestamp", "boolean"]},
+              "descripcion": {"type": "string", "maxLength": 300}
+            }
+          }
+        },
+        "calidad": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["columna", "regla"],
+            "properties": {
+              "columna": {"type": "string"},
+              "regla": {"enum": ["not_null", "unique", "regex"]},
+              "patron": {"type": "string", "minLength": 1}
+            },
+            "if": {"properties": {"regla": {"const": "regex"}}},
+            "then": {"required": ["patron"]}
+          }
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"carga": {"const": "incremental"}}}, "then": {"required": ["fecha"]}},
+        {"if": {"properties": {"formato": {"const": "xlsx"}}}, "then": {"properties": {"lectura": {"required": ["hoja"]}}}}
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+name: identidad
+# Los metadatos de commit (nombre, email, trailers Co-authored-by) son públicos y no los revisa el check de archivos.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  metadatos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - name: Autor, committer y trailers sin términos prohibidos (lista en un secret)
+        env:
+          PROHIBIDOS: ${{ secrets.FMW_TERMINOS_PROHIBIDOS }}
+          BASE: ${{ github.base_ref }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          if [ -z "$PROHIBIDOS" ]; then echo "sin lista (PR de fork): se omite"; exit 0; fi
+          if [ -n "$BASE" ]; then RANGO="origin/$BASE..HEAD"
+          elif [ -z "$ANTES" ] || [ "$ANTES" = "0000000000000000000000000000000000000000" ]; then RANGO="$GITHUB_SHA"
+          else RANGO="$ANTES..$GITHUB_SHA"; fi
+          if git log --format='%an <%ae> | %cn <%ce>%n%B' $RANGO | grep -iqE "$PROHIBIDOS"; then
+            echo "::error::Metadatos de commit con términos prohibidos (nombre, email o trailer) en $RANGO"; exit 1
+          fi
+          echo "OK: $(git rev-list --count $RANGO) commit(s) revisados en $RANGO"
