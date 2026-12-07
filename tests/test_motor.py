@@ -76,3 +76,11 @@ def test_descifrar():
     k.protect("pw", SymmetricKeyAlgorithm.AES256, HashAlgorithm.SHA256)
     cifrado = bytes(k.pubkey.encrypt(pgpy.PGPMessage.new(b"id;doc\n1;2\n", file=True)))
     assert motor.descifrar(cifrado, str(k), "pw") == b"id;doc\n1;2\n"
+
+
+def test_ya_procesados_y_reproceso():
+    log = [{"fuente_id": "a", "archivo": "a.csv", "estado": "OK"},
+           {"fuente_id": "b", "archivo": "b.csv", "estado": "DQ_ERROR"},
+           {"fuente_id": "c", "archivo": "c.csv", "estado": "ERROR"}]
+    assert motor.ya_procesados(log) == {("a", "a.csv"), ("b", "b.csv")}
+    assert motor.ya_procesados(log, reprocesar="a") == {("b", "b.csv")}
