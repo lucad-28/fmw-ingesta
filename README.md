@@ -14,6 +14,8 @@ motor.py                         job serverless: trigger → Drive → landing �
 job.json                         definición del job (git_source = main, pausado por defecto)
 ```
 
+> **Evidencia del ensayo:** [`docs/evidencia.md`](docs/evidencia.md)
+
 ## Flujo del motor
 ```mermaid
 flowchart LR
