@@ -1,0 +1,6 @@
+jsonschema>=4.21
+pgpy==0.6.0
+pandas
+openpyxl
+google-auth
+pytest
