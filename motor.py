@@ -4,7 +4,7 @@ Por cada fuente activa en fmw.param.fuente cuyo trigger "toca": lista su carpeta
 los archivos nuevos que cumplen patron_archivo, descifra GPG si aplica, valida calidad (precarga), enmascara las
 columnas DAC y escribe en fmw.bronce.<tabla_bronce>. Cada archivo deja una fila en fmw.log.ejecucion.
 
-Parámetros: --fuente <id> (forzar una fuente) · --todas (forzar todas) · --run-id <id del run>
+Parámetros: --fuente <id> (forzar una fuente) · --todas (forzar todas) · --run-id <id del run> · --reprocesar (con --fuente: recargar archivos ya OK)
 """
 import argparse, io, json, os, re, uuid
 from datetime import date, datetime, timedelta, timezone
@@ -146,6 +146,13 @@ def a_bronce(spark, df, objeto, fecha, archivo, ejecucion_id, sal):
     return sdf.count()
 
 
+def ya_procesados(log, reprocesar=None):
+    """Archivos que no se vuelven a cargar (OK o DQ_ERROR). Con reprocesar=<fuente_id> se ignoran los de esa
+    fuente: se recargan y el log suma una fila nueva sin borrar la anterior (auditoría)."""
+    return {(r["fuente_id"], r["archivo"]) for r in log
+            if r["estado"] in ("OK", "DQ_ERROR") and r["fuente_id"] != reprocesar}
+
+
 def registrar(spark, filas):
     from pyspark.sql.types import LongType, StringType, StructField, StructType, TimestampType
 
@@ -204,7 +211,11 @@ def main():
     ap.add_argument("--fuente")
     ap.add_argument("--todas", action="store_true")
     ap.add_argument("--run-id", default="local")
+    ap.add_argument("--reprocesar", action="store_true",
+                    help="con --fuente: recarga sus archivos aunque ya estén OK (p. ej. tras corregir su parametría)")
     args = ap.parse_args()
+    if args.reprocesar and not args.fuente:
+        ap.error("--reprocesar exige --fuente")
 
     spark = SparkSession.builder.getOrCreate()
     secreto = lambda k: dbutils.secrets.get(SCOPE, k)
@@ -214,7 +225,7 @@ def main():
     triggers = {r["nombre"]: json.loads(r["json"]) for r in spark.table("fmw.param.trigger").collect()}
     fuentes = [json.loads(r["json"]) for r in spark.table("fmw.param.fuente").where("activo").collect()]
     log = spark.table("fmw.log.ejecucion").select("fuente_id", "archivo", "estado", "inicio").collect()
-    procesados = {(r["fuente_id"], r["archivo"]) for r in log if r["estado"] in ("OK", "DQ_ERROR")}
+    procesados = ya_procesados(log, args.fuente if args.reprocesar else None)
     ahora = datetime.now(LIMA)
 
     filas = []
